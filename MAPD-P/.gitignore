@@ -127,3 +127,13 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# Local notes
+CHANGES.md
+output*.yaml
+
+# Map and tasks dumped by demo.py for Utils/visualize.py
+*_visual
+
+# results
+results/

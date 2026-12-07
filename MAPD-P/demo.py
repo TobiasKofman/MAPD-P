@@ -9,14 +9,18 @@ from statistics import *
 import numpy
 import yaml
 
-import RoothPath
 from Simulation.TP_with_recovery import TokenPassingRecovery
 from Simulation.simulation_new_recovery import SimulationNewRecovery
 
+
+def get_root():
+    return os.path.dirname(os.path.abspath(__file__))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('-m1', help='Modify Path1', default=False, type=bool)
-    parser.add_argument('-m2', help='Modify Path2', default=False, type=bool)
+    parser.add_argument('-m1', help='Modify Path1', default=False, action='store_true')
+    parser.add_argument('-m2', help='Modify Path2', default=False, action='store_true')
     parser.add_argument('-preemption_distance', help='Maximum distance to be part of the preemption zone',
                         default=0, type=int)
     parser.add_argument('-preemption_duration', help='Preemption duration',
@@ -34,10 +38,10 @@ if __name__ == '__main__':
     print("Number of tasks:", number_of_tasks)
     print("Task frequency", tasks_frequency)
     for i in range(20):
-        with open(os.path.join(RoothPath.get_root(), 'config.json'), 'r') as json_file:
+        with open(os.path.join(get_root(), 'config.json'), 'r') as json_file:
             config = json.load(json_file)
-        args.param = os.path.join(RoothPath.get_root(), os.path.join(config['input_path'], config['input_name']))
-        args.output = os.path.join(RoothPath.get_root(), 'output.yaml')
+        args.param = os.path.join(get_root(), os.path.join(config['input_path'], config['input_name']))
+        args.output = os.path.join(get_root(), 'output.yaml')
 
         # Read from input file
         with open(args.param, 'r') as param_file:
@@ -133,6 +137,8 @@ if __name__ == '__main__':
         output = {'schedule': simulation.actual_paths, 'cost': cost,
                   'completed_tasks_times': tp.get_completed_tasks_times(),
                   }
+        with open(args.param + config['visual_postfix'], 'w') as param_file:
+            yaml.safe_dump(param, param_file)
         with open(args.output, 'w') as output_yaml:
             yaml.safe_dump(output, output_yaml)
 

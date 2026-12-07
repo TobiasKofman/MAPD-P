@@ -256,6 +256,9 @@ class TokenPassingRecovery(object):
             closest_non_task_endpoint = self.get_best_idle_location(agent_pos)
             x = closest_non_task_endpoint
         if closest_non_task_endpoint is None:  # or self.simulation.time > 100:
+            # Already parked and no free pickup, stay instead of hopping to the next dock
+            if tuple(agent_pos) in self.non_task_endpoints:
+                return
             closest_non_task_endpoint = self.get_closest_non_task_endpoint(agent_pos)
         moving_obstacles_agents = self.get_moving_obstacles_agents(self.token['agents'], 0)
         idle_obstacles_agents = self.get_idle_obstacles_agents(all_idle_agents.values(), 0)
