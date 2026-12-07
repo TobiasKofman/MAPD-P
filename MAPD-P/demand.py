@@ -14,7 +14,7 @@ def in_meal(t):
 
 
 def regular_rates(param, rate_scale, t):
-    # Expected new regular tasks at each pickup at time t
+    # Expected new regular tasks at each pickup at time = t
     n = len(param['map']['start_locations'])
     rates = {}
     for key, w in weights.items():
