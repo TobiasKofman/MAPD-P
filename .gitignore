@@ -137,3 +137,5 @@ output*.yaml
 
 # results
 results/
+# macOS
+.DS_Store
