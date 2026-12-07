@@ -109,7 +109,9 @@ class TokenPassingRecovery(object):
         for path in agents_paths:
             if len(path) == 1:
                 obstacles.add((path[0][0], path[0][1]))
-            if 1 < len(path) <= time_start:
+            # A path ending exactly at time_start only gets k=0 in the moving obstacles (-0 == 0 loses the
+            # permanent marker), so treat it as idle too
+            if 1 < len(path) <= time_start + 1:
                 obstacles.add((path[-1][0], path[-1][1]))
         return obstacles
 
@@ -409,7 +411,8 @@ class TokenPassingRecovery(object):
                     idle_obstacles_agents = self.get_idle_obstacles_agents(all_idle_agents.values(), 0)
                     agent = {'name': agent_name, 'start': agent_pos, 'goal': closest_task[0]}
                     env = Environment(self.dimensions, [agent], self.obstacles | idle_obstacles_agents,
-                                      moving_obstacles_agents, a_star_max_iter=self.a_star_max_iter)
+                                      moving_obstacles_agents, a_star_max_iter=self.a_star_max_iter,
+                                      stay_at_goal=False)
                     cbs = CBS(env)
                     path_to_task_start = self.search(cbs, agent_name, moving_obstacles_agents)
                     if not path_to_task_start:

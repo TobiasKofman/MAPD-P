@@ -91,13 +91,20 @@ class Constraints(object):
             "EC: " + str([str(ec) for ec in self.edge_constraints])
 
 class Environment(object):
-    def __init__(self, dimension, agents, obstacles, moving_obstacles=None, a_star_max_iter=-1):
+    def __init__(self, dimension, agents, obstacles, moving_obstacles=None, a_star_max_iter=-1, stay_at_goal=True):
         if moving_obstacles is None:
             moving_obstacles = []
         self.dimension = dimension
         self.obstacles = obstacles
         self.moving_obstacles = moving_obstacles
         self.a_star_max_iter = a_star_max_iter
+        # Last time another agent's path goes through each cell, so it doesn't stop somewhere an agent will later pass
+        # unnecessary when the agent moves on from the goal (path to a pickup; won't stay at pickup)
+        self.last_visit = {}
+        if stay_at_goal:
+            for obs in self.moving_obstacles:
+                if obs[2] >= 0 and obs[2] > self.last_visit.get((obs[0], obs[1]), -1):
+                    self.last_visit[(obs[0], obs[1])] = obs[2]
 
         self.agents = agents
         self.agent_dict = {}
@@ -229,7 +236,8 @@ class Environment(object):
 
     def is_at_goal(self, state, agent_name):
         goal_state = self.agent_dict[agent_name]["goal"]
-        return state.is_equal_except_time(goal_state)
+        return state.is_equal_except_time(goal_state) and \
+            state.time > self.last_visit.get((state.location.x, state.location.y), -1)
 
     def make_agent_dict(self):
         for agent in self.agents:
