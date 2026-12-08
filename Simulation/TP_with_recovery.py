@@ -86,17 +86,6 @@ class TokenPassingRecovery(object):
         return fabs(task_pos[0] - agent_pos[0]) + fabs(task_pos[1] - agent_pos[1])
 
     def get_closest_task_name(self, available_tasks, agent_pos):
-        #l1 rtanking based on urgency , next pickup dis ; rest runs if urgency is off
-        if self.urgency in ('L1', 'L2'):
-            urgent = [name for name in available_tasks if name in self.urgent_tasks]
-            candidates = urgent or available_tasks
-
-            def pickup_distance(name):
-                pickup = available_tasks[name][0]
-                return self.admissible_heuristic(pickup, agent_pos)
-
-            return min(candidates, key=pickup_distance)
-        
         closest = random.choice(list(available_tasks.keys()))
         occupied = []
         for path in self.token['agents'].values():
@@ -106,6 +95,16 @@ class TokenPassingRecovery(object):
         for task_name, task in available_tasks.items():
             if self.admissible_heuristic(task[0], agent_pos) < dist and task[0] not in occupied:
                 closest = task_name
+        if self.urgency in ('L1', 'L2'):
+            urgent = [name for name in available_tasks if name in self.urgent_tasks]
+            if urgent:
+                def pickup_distance(name):
+                    return self.admissible_heuristic(available_tasks[name][0], agent_pos)
+
+                best_urgent = min(urgent, key=pickup_distance)
+                if closest not in self.urgent_tasks or pickup_distance(closest) > pickup_distance(best_urgent):
+                    return best_urgent
+
         return closest
 
     def get_moving_obstacles_agents(self, agents, time_start):
