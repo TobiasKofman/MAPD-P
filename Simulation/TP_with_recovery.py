@@ -412,10 +412,6 @@ class TokenPassingRecovery(object):
             if t.get('urgent', False):
                 self.urgent_tasks.add(t['task_name'])
         idle_agents = self.get_idle_agents()
-        if self.urgency == 'L2':
-            for name, path in idle_agents.items():
-                if tuple(path[0]) in self.preempted_locations[name] and self.preemption_status[name] == 0:
-                    self.preempted_locations[name] = []
         while len(idle_agents) > 0:
             agent_name, forced_task = None, None
             if self.urgency == 'L2':
