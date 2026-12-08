@@ -10,7 +10,8 @@ from Simulation.CBS.cbs import CBS, Environment
 
 class TokenPassingRecovery(object):
     def __init__(self, agents, dimesions, obstacles, non_task_endpoints, simulation, starts, a_star_max_iter=800000000,
-                 path_1_modified=False, path_2_modified=False, preemption_radius=0, preemption_duration=0):
+                 path_1_modified=False, path_2_modified=False, preemption_radius=0, preemption_duration=0, urgency='off'):
+        self.urgency = urgency
         self.agents = agents
         self.starts = starts
         self.dimensions = dimesions
@@ -47,11 +48,15 @@ class TokenPassingRecovery(object):
     def init_token(self):
         self.token['agents'] = {}
         self.token['tasks'] = {}
+        self.urgent_tasks = set()
         self.token['start_tasks_times'] = {}
         self.token['completed_tasks_times'] = {}
         for t in self.simulation.get_new_tasks():
             self.token['tasks'][t['task_name']] = [t['start'], t['goal']]
             self.token['start_tasks_times'][t['task_name']] = self.simulation.get_time()
+            if t.get('urgent', False):
+                self.urgent_tasks.add(t['task_name'])
+
         self.token['agents_to_tasks'] = {}
         self.token['completed_tasks'] = 0
         self.token['n_replans'] = 0
@@ -81,6 +86,17 @@ class TokenPassingRecovery(object):
         return fabs(task_pos[0] - agent_pos[0]) + fabs(task_pos[1] - agent_pos[1])
 
     def get_closest_task_name(self, available_tasks, agent_pos):
+        #l1 rtanking based on urgency , next pickup dis ; rest runs if urgency is off
+        if self.urgency in ('L1', 'L2'):
+            urgent = [name for name in available_tasks if name in self.urgent_tasks]
+            candidates = urgent or available_tasks
+
+            def pickup_distance(name):
+                pickup = available_tasks[name][0]
+                return self.admissible_heuristic(pickup, agent_pos)
+
+            return min(candidates, key=pickup_distance)
+        
         closest = random.choice(list(available_tasks.keys()))
         occupied = []
         for path in self.token['agents'].values():
@@ -335,6 +351,43 @@ class TokenPassingRecovery(object):
                 for el in path_to_non_task_endpoint[agent_name]:
                     self.token['agents'][agent_name].append([el['x'], el['y']])
 
+    #check if the robot can take this task or not 
+    def task_available(self, task, agent_name, agent_pos, preemption_duration):
+        other_ends = self.token['path_ends'].difference({tuple(agent_pos)})
+        assigned_goals = self.get_agents_to_tasks_goals()
+        pickup, goal = tuple(task[0]), tuple(task[1])
+        if pickup in other_ends or goal in other_ends:
+            return False
+        if pickup in assigned_goals or goal in assigned_goals:
+            return False
+        return ((pickup not in self.get_preempted_locations() and preemption_duration == 0)
+                or (agent_pos in self.starts and pickup in self.preempted_locations[agent_name]))
+    #return pair of of robot, task , this is for l2
+    def nearest_urgent_dispatch(self, idle_agents):
+        def release_order(name):
+            return self.token['start_tasks_times'][name], name
+
+        for task_name in sorted(self.urgent_tasks, key=release_order):
+            task = self.token['tasks'][task_name]
+            nearest_agent = None
+            best_distance = math.inf
+            for agent_name, path in idle_agents.items():
+                if agent_name in self.token['agents_to_tasks']:
+                    continue
+                agent_pos = path[0]
+                duration = 0
+                if tuple(agent_pos) in self.preempted_locations[agent_name]:
+                    duration = self.preemption_status[agent_name]
+                if not self.task_available(task, agent_name, agent_pos, duration):
+                    continue
+                distance = self.admissible_heuristic(task[0], agent_pos)
+                if distance < best_distance:
+                    nearest_agent = agent_name
+                    best_distance = distance
+            if nearest_agent is not None:
+                return nearest_agent, task_name
+        return None, None #nothing was found so stick to original loop
+
     def time_forward(self):
         # Update completed tasks
         for agent_name in self.token['agents']:
@@ -357,12 +410,19 @@ class TokenPassingRecovery(object):
         for t in self.simulation.get_new_tasks():
             self.token['tasks'][t['task_name']] = [t['start'], t['goal']]
             self.token['start_tasks_times'][t['task_name']] = self.simulation.get_time()
+            if t.get('urgent', False):
+                self.urgent_tasks.add(t['task_name'])
         idle_agents = self.get_idle_agents()
+        if self.urgency == 'L2':
+            for name, path in idle_agents.items():
+                if tuple(path[0]) in self.preempted_locations[name] and self.preemption_status[name] == 0:
+                    self.preempted_locations[name] = []
         while len(idle_agents) > 0:
-            agent_name = random.choice(list(idle_agents.keys()))
-
-            # agent_name = list(idle_agents.keys())[0]
-            # 27.6, 37.24, 25.72
+            agent_name, forced_task = None, None
+            if self.urgency == 'L2':
+                agent_name, forced_task = self.nearest_urgent_dispatch(idle_agents)
+            if agent_name is None:
+                agent_name = random.choice(list(idle_agents.keys()))
             all_idle_agents = self.token['agents'].copy()
             all_idle_agents.pop(agent_name)
             agent_pos = idle_agents.pop(agent_name)[0]
@@ -380,14 +440,7 @@ class TokenPassingRecovery(object):
                 preemption_duration = 0
             available_tasks = {}
             for task_name, task in self.token['tasks'].items():
-
-                x1 = tuple(task[0]) not in self.token['path_ends'].difference({tuple(agent_pos)})
-                x2 = tuple(task[1]) not in self.token['path_ends'].difference({tuple(agent_pos)})
-                x3 = tuple(task[0]) not in self.get_agents_to_tasks_goals()
-                x4 = tuple(task[1]) not in self.get_agents_to_tasks_goals()
-                x5 = ((tuple(task[0]) not in self.get_preempted_locations() and preemption_duration == 0) or
-                      (agent_pos in self.starts and tuple(task[0]) in self.preempted_locations[agent_name]))
-                if x1 and x2 and x3 and x4 and x5:
+                if self.task_available(task, agent_name, agent_pos, preemption_duration):
                     available_tasks[task_name] = task
 
             if (len(available_tasks) > 0 or agent_name in self.token['agents_to_tasks']):
@@ -399,9 +452,12 @@ class TokenPassingRecovery(object):
                                     self.token['agents_to_tasks'][agent_name]['goal']]
                     x = 0
                 else:
-                    closest_task_name = self.get_closest_task_name(available_tasks, agent_pos)
+                    closest_task_name = forced_task
+                    if closest_task_name is None:
+                        closest_task_name = self.get_closest_task_name(available_tasks, agent_pos)
                     closest_task = available_tasks[closest_task_name]
-                    if preemption_duration == 0 and self.path_1_modified and self.admissible_heuristic(
+                    urgent = self.urgency != 'off' and closest_task_name in self.urgent_tasks
+                    if not urgent and preemption_duration == 0 and self.path_1_modified and self.admissible_heuristic(
                             self.get_best_idle_location(agent_pos, closest_task[0]),
                             agent_pos) < self.admissible_heuristic(closest_task[0], agent_pos):
                         self.go_to_closest_non_task_endpoint(agent_name, agent_pos, all_idle_agents, True)
@@ -438,6 +494,7 @@ class TokenPassingRecovery(object):
                             cost2 = env.compute_solution_cost(path_to_task_goal)
                             if agent_name not in self.token['agents_to_tasks']:
                                 self.token['tasks'].pop(closest_task_name)
+                                self.urgent_tasks.discard(closest_task_name)
                                 task = available_tasks.pop(closest_task_name)
                             else:
                                 task = closest_task

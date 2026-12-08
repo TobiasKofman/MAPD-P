@@ -43,8 +43,8 @@ def p95_or_none(values):
 def run(map_yaml, n_agents, rate_scale, belief, urgency, seed, t_day=1500, preemption_radius=3, visual=False):
     if belief not in ['none', 'forecast', 'oracle']:
         raise ValueError('Unknown belief ' + belief)
-    if urgency != 'off':
-        raise NotImplementedError('Urgency rules come in step 4')
+    if urgency not in ['off', 'L1', 'L2']:
+        raise ValueError('Unknown urgency ' + urgency)
     random.seed(seed)
     numpy.random.seed(seed)
     with open(os.path.join(get_root(), map_yaml)) as param_file:
@@ -68,7 +68,7 @@ def run(map_yaml, n_agents, rate_scale, belief, urgency, seed, t_day=1500, preem
     tp = TokenPassingRecovery(agents, dimensions, param['map']['obstacles'], non_task_endpoints, simulation,
                               param['map']['start_locations'], a_star_max_iter=5000, path_2_modified=m2,
                               preemption_radius=preemption_radius if m2 else 0,
-                              preemption_duration=3 if m2 else 0)
+                              preemption_duration=3 if m2 else 0, urgency=urgency)
     max_time = 10 * t_day
     busy = 0
     while tp.get_completed_tasks() != len(tasks) and simulation.get_time() < max_time:
